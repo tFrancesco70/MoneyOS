@@ -94,10 +94,6 @@ nav.tabs div{display:flex;max-width:720px;width:100%}
 nav.tabs button{flex:1;border:0;background:none;padding:8px 0 10px;font-size:11px;color:var(--ink2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button svg{width:22px;height:22px}
 nav.tabs button.on{color:var(--acc);font-weight:650}
-nav.tabs #hidbtn{flex:0 0 46px;justify-content:center;padding:8px 6px 10px}
-nav.tabs #hidbtn b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid currentColor;font-size:13px;line-height:1}
-nav.tabs #hidbtn.on{color:var(--acc-ink);}
-nav.tabs #hidbtn.on b{background:var(--acc);border-color:var(--acc)}
 .fab{position:fixed;right:max(16px,calc(50vw - 344px));bottom:78px;z-index:21;width:56px;height:56px;border-radius:28px;border:0;background:var(--acc);color:var(--acc-ink);font-size:30px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 </style>
 <nav class="tabs" id="tabs" hidden><div>
@@ -106,7 +102,6 @@ nav.tabs #hidbtn.on b{background:var(--acc);border-color:var(--acc)}
 <button data-v="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/></svg>Conti</button>
 <button data-v="rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Report</button>
 <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Altro</button>
-<button id="hidbtn" aria-label="Mostra o nascondi le categorie nascoste" title="Categorie nascoste"><b>N</b></button>
 </div></nav>
 <button class="fab" id="fab" hidden aria-label="Nuovo movimento">+</button>
 
@@ -644,20 +639,13 @@ function render(force){
   if(!S.structure){app.innerHTML=banner+'<div id="view">'+viewWelcome()+'</div>';$('#tabs').hidden=true;$('#fab').hidden=true;bindWelcome();return}
   $('#tabs').hidden=false;
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
-  const hb=document.getElementById('hidbtn');if(hb)hb.classList.toggle('on',!!S.showHid);
   $('#fab').hidden=!(S.view==='budget'||S.view==='tx'||S.view==='acc');
   const v={budget:viewBudget,tx:viewTx,acc:viewAcc,rep:viewRep,set:viewSet}[S.view]||viewBudget;
   app.innerHTML=banner+'<div id="view">'+v()+'</div>';
   ({budget:bindBudget,tx:bindTx,acc:bindAcc,rep:bindRep,set:bindSet}[S.view]||(()=>{}))();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred)renderSoon()},0));
-document.getElementById('hidbtn').onclick=()=>{
-  if(!S.structure)return;
-  if(!S.structure.categories.some(isHid)){toast('Nessuna categoria nascosta');return}
-  S.showHid=!S.showHid;if(S.showHid&&S.view!=='budget'){S.view='budget';lsSet('bud.view','budget')}
-  window.scrollTo(0,S.showHid?document.body.scrollHeight:0);render();if(S.showHid)setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50);
-};
-document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{S.view=b.dataset.v;lsSet('bud.view',S.view);window.scrollTo(0,0);render()});
+document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{S.showHid=false;S.view=b.dataset.v;lsSet('bud.view',S.view);window.scrollTo(0,0);render()});
 $('#fab').onclick=()=>{if(S.view==='acc')accountSheet();else if(!S.structure.accounts.length){toast('Prima aggiungi un conto');S.view='acc';render();accountSheet()}else txSheet()};
 </script>
 
@@ -718,7 +706,7 @@ function viewBudget(){
   const hid=st.categories.filter(isHid);
   if(!hid.length)S.showHid=false;
   if(hid.length){
-    if(S.showHid) h+=`<div class="sect-t" style="margin-top:6px">Nascoste</div><section class="grp">`+hid.map(c=>{const r=R.rows[c.id],g=st.groups.find(x=>x.id===c.groupId);return `<div class="crow hid" style="grid-template-columns:1fr auto auto"><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span><small class="num">${esc(g?g.name:'')}${g&&g.hidden&&!c.hidden?' (categoria nascosta)':''}</small></div><span class="pill ${r.avail<0?'neg':r.avail===0?'zero':'pos'} num" data-c="${c.id}">${money(r.avail)}</span><button class="btn sm" data-unh="${c.id}">Mostra</button></div>`}).join('')+`</section>`;
+    if(S.showHid) h+=`<div class="sect-t" style="margin-top:6px;display:flex;align-items:center"><span style="flex:1">Nascoste</span><button class="btn sm" id="hclose">Chiudi</button></div><section class="grp">`+hid.map(c=>{const r=R.rows[c.id],g=st.groups.find(x=>x.id===c.groupId);return `<div class="crow hid" style="grid-template-columns:1fr auto auto"><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span><small class="num">${esc(g?g.name:'')}${g&&g.hidden&&!c.hidden?' (categoria nascosta)':''}</small></div><span class="pill ${r.avail<0?'neg':r.avail===0?'zero':'pos'} num" data-c="${c.id}">${money(r.avail)}</span><button class="btn sm" data-unh="${c.id}">Mostra</button></div>`}).join('')+`</section>`;
   }
   h+=`<p class="muted small">Suggerimento: nel campo Assegnato scrivi “+20” o “-5” per aggiungere o togliere. Lo sforamento di una sottocategoria viene scalato dal Pronto da assegnare del periodo dopo, come in YNAB.</p></div>`;
   return h;
@@ -729,6 +717,7 @@ function bindBudget(){
   $('#pp').onclick=()=>{S.period=pPrev(k);render()};
   $('#pn').onclick=()=>{S.period=pNext(k);render()};
   document.querySelectorAll('[data-unh]').forEach(b=>b.onclick=e=>{e.stopPropagation();const c=cat(b.dataset.unh),g=S.structure.groups.find(x=>x.id===c.groupId);if(g&&g.hidden){delete g.hidden}delete c.hidden;saveStructure()});
+  const hc=document.getElementById('hclose');if(hc)hc.onclick=()=>{S.showHid=false;render();window.scrollTo(0,0)};
   document.querySelectorAll('.grp-h').forEach(e=>e.onclick=()=>{const g=e.dataset.g;S.collapsed[g]=!S.collapsed[g];lsSet('bud.coll',S.collapsed);render()});
   document.querySelectorAll('.addtx').forEach(b=>b.onclick=e=>{e.stopPropagation();if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}txSheet(null,b.dataset.c)});
   document.querySelectorAll('.nm[data-c],.pill[data-c],.sp[data-c]').forEach(e=>e.onclick=()=>catSheet(e.dataset.c));
@@ -1075,6 +1064,7 @@ function viewSet(){
   <div class="row-btns" style="margin-bottom:10px"><button class="btn pri" id="d-bk">Backup (scarica file)</button></div>
   <div class="row-btns"><button class="btn" id="d-exp">Copia JSON</button><button class="btn" id="d-imp">Importa JSON</button><button class="btn" id="d-ynab">Importa CSV da YNAB</button></div>
   <div class="row-btns" style="margin-top:10px"><button class="btn dng" id="d-wipe">Cancella tutto</button></div></div>
+  <div style="text-align:center;margin:26px 0 6px"><button id="hidbtn" aria-label="Mostra le categorie nascoste" style="opacity:.28;border:1px solid var(--line);background:none;color:var(--ink2);width:26px;height:26px;border-radius:50%;font-size:12px;font-weight:600;cursor:pointer">N</button></div>
   </div>`;
   return h;
 }
@@ -1111,6 +1101,10 @@ function moveIn(arr,i,d){const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]
 function bindSet(){
   const st=S.structure;
   $('#d-out').onclick=()=>Store.signOut();
+  $('#hidbtn').onclick=()=>{
+    if(!st||!S.structure.categories.some(isHid)){toast('Nessuna categoria nascosta');return}
+    S.showHid=true;S.view='budget';lsSet('bud.view','budget');render();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50);
+  };
   $('#s-theme').onchange=e=>{document.documentElement.dataset.mosTheme=e.target.value;lsSet('mos.theme',e.target.value);setThemeColor()};
   $('#s-dens').onchange=e=>{document.documentElement.dataset.dens=e.target.value;lsSet('bud.dens',e.target.value)};
   $('#s-per').onchange=e=>{const v=e.target.value;e.target.value=st.settings.period;e.target.blur();switchPeriod(v)};
