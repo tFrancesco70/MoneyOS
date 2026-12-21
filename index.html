@@ -261,7 +261,24 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 /* ---------- stato ---------- */
 const S={structure:null,tx:new Map(),asg:new Map(),view:lsGet('bud.view','budget'),period:null,filterAcc:'',search:'',collapsed:lsGet('bud.coll',{}),mode:'loading'};
 const ACCT_TYPES={corrente:'Conto corrente',risparmio:'Risparmio',contanti:'Contanti',carta:'Carta di credito',altro:'Altro'};
-const GOALS={periodo:'Accantona ogni periodo',ricarica:'Ricarica fino a',saldo:'Saldo obiettivo',entro:'Saldo entro una data'};
+const GOALS={periodo:'Accantona ogni periodo',ricarica:'Ricarica fino a',saldo:'Saldo obiettivo',entro:'Saldo entro una data (anche ricorrente)'};
+const REPS={'':'Una volta sola',w1:'Ogni settimana',w2:'Ogni 2 settimane',m1:'Ogni mese',m2:'Ogni 2 mesi',m3:'Ogni 3 mesi',m6:'Ogni 6 mesi',y1:'Ogni anno'};
+/* scadenze ricorrenti: la data dell'obiettivo è la prima scadenza, le successive si calcolano da lì (il giorno 31 diventa fine mese nei mesi corti) */
+function repAdd(base,rp,i){
+  const u=rp[0],n=(+rp.slice(1))*i;
+  if(u==='w')return D.add(base,7*n);
+  const t=new Date(D.parse(base)),y=t.getUTCFullYear(),m=t.getUTCMonth()+(u==='y'?12:1)*n,d=t.getUTCDate();
+  return D.fmt(Date.UTC(y,m,Math.min(d,new Date(Date.UTC(y,m+1,0)).getUTCDate())));
+}
+function nextDue(g,k){
+  if(!g.date)return null;if(!g.rep||g.date>=k)return g.date;
+  const st=(g.rep[0]==='w'?7:g.rep[0]==='y'?365:30.4)*(+g.rep.slice(1));
+  let i=Math.max(0,Math.floor((D.parse(k)-D.parse(g.date))/DAY/st)-1);
+  while(i>0&&repAdd(g.date,g.rep,i-1)>=k)i--;
+  let o=repAdd(g.date,g.rep,i),guard=0;
+  while(o<k&&guard++<2000){i++;o=repAdd(g.date,g.rep,i)}
+  return o;
+}
 function normalize(st){
   st=JSON.parse(JSON.stringify(st||{}));
   st.v=1; st.settings=Object.assign({period:'week',anchor:D.monday(D.today())},st.settings||{});
@@ -362,10 +379,17 @@ function goalInfo(c,r,k){
   else if(g.type==='ricarica'){need=X-(r.start+r.assigned);prog=(r.start+r.assigned)/X;txt='Ricarica fino a '+money(X)}
   else if(g.type==='saldo'){need=X-r.avail;prog=r.avail/X;txt='Obiettivo '+money(X)}
   else if(g.type==='entro'){
-    const dk=g.date?pStart(g.date):k;
-    if(dk<=k){need=X-r.avail}
-    else{const n=periodsBetween(k,dk);need=Math.ceil((X-r.start)/n)-r.assigned}
-    prog=r.avail/X;txt=money(X)+(g.date?' entro '+D.label(g.date,{day:'numeric',month:'short',year:'numeric'}):'');
+    if(g.rep&&g.date){
+      const due=nextDue(g,k),dk=pStart(due);
+      if(dk<=k){need=X-(r.start+r.assigned);prog=(r.start+r.assigned)/X}
+      else{const n=periodsBetween(k,dk);need=Math.ceil((X-r.start)/n)-r.assigned;prog=r.avail/X}
+      txt=money(X)+' · '+REPS[g.rep].toLowerCase()+' · prossima '+D.label(due,{day:'numeric',month:'short'});
+    }else{
+      const dk=g.date?pStart(g.date):k;
+      if(dk<=k){need=X-r.avail}
+      else{const n=periodsBetween(k,dk);need=Math.ceil((X-r.start)/n)-r.assigned}
+      prog=r.avail/X;txt=money(X)+(g.date?' entro '+D.label(g.date,{day:'numeric',month:'short',year:'numeric'}):'');
+    }
   }
   need=Math.max(0,need);
   return {need,prog:Math.max(0,Math.min(1,prog)),txt};
@@ -740,7 +764,8 @@ function catSheet(id){
   <div class="sect-t">Obiettivo</div>
   <label class="fld"><span>Tipo</span><select id="g-t"><option value="">Nessun obiettivo</option>${Object.entries(GOALS).map(([v,l])=>`<option value="${v}"${g.type===v?' selected':''}>${l}</option>`).join('')}</select></label>
   <div class="two"><label class="fld"><span>Importo</span><input id="g-a" class="calc" inputmode="decimal" value="${g.amount?plain(g.amount):''}"></label>
-  <label class="fld" id="g-dl"><span>Entro il</span><input type="date" id="g-d" value="${esc(g.date||'')}"></label></div>
+  <label class="fld" id="g-dl"><span id="g-dt">Entro il</span><input type="date" id="g-d" value="${esc(g.date||'')}"></label></div>
+  <label class="fld" id="g-rl"><span>Si ripete</span><select id="g-r">${Object.entries(REPS).map(([v,l])=>`<option value="${v}"${(g.rep||'')===v?' selected':''}>${l}</option>`).join('')}</select></label>
   <p class="muted small" id="g-help" style="margin-top:0"></p>
   <div class="sect-t">Impostazioni</div>
   <label class="fld"><span>Nome</span><input id="c-n" value="${esc(c.name)}"></label>
@@ -748,8 +773,9 @@ function catSheet(id){
   <div class="row-btns"><button class="btn pri" id="c-save">Salva</button><button class="btn" id="c-hide">${c.hidden?'Mostra':'Nascondi'}</button><button class="btn dng" id="c-del">Elimina</button></div>
   ${recent.length?`<div class="sect-t">Ultimi movimenti</div><div class="txl">${recent.map(txItem).join('')}</div>`:''}`,(s,close)=>{
     const gt=s.querySelector('#g-t'),help=s.querySelector('#g-help'),dl=s.querySelector('#g-dl');
-    const H={'':'',periodo:`Assegna questo importo ogni ${pName()} (es. spesa alimentare).`,ricarica:`Ogni ${pName()} porta il disponibile fino a questo importo, contando quello che avanza.`,saldo:'Accumula fino a questo saldo, senza scadenza (es. fondo emergenza).',entro:'Raggiungi il saldo entro la data: l’app divide quanto manca per i periodi rimasti (es. assicurazione annuale).'};
-    const upd=()=>{help.textContent=H[gt.value];dl.style.visibility=gt.value==='entro'?'visible':'hidden'};upd();gt.onchange=upd;
+    const H={'':'',periodo:`Assegna questo importo ogni ${pName()} (es. spesa alimentare).`,ricarica:`Ogni ${pName()} porta il disponibile fino a questo importo, contando quello che avanza.`,saldo:'Accumula fino a questo saldo, senza scadenza (es. fondo emergenza).',entro:'Raggiungi il saldo entro la data: l’app divide quanto manca per i periodi rimasti (es. assicurazione annuale). Con «Si ripete» la data è la prima scadenza e le successive si calcolano da sole (es. abbonamento mensile).'};
+    const rl=s.querySelector('#g-rl'),rs=s.querySelector('#g-r'),dt=s.querySelector('#g-dt');
+    const upd=()=>{const e=gt.value==='entro';help.textContent=H[gt.value];dl.style.visibility=e?'visible':'hidden';rl.hidden=!e;dt.textContent=e&&rs.value?'Prima scadenza':'Entro il'};upd();gt.onchange=upd;rs.onchange=upd;
     const bn=s.querySelector('#cs-need');if(bn)bn.onclick=()=>{setAssigned(id,k,r.assigned+gi.need);close()};
     const bc=s.querySelector('#cs-cover');if(bc)bc.onclick=()=>{setAssigned(id,k,r.assigned-r.avail);close()};
     s.querySelector('#mv-go').onclick=()=>{
@@ -762,7 +788,7 @@ function catSheet(id){
     s.querySelector('#c-save').onclick=()=>{
       const n=s.querySelector('#c-n').value.trim();if(n)c.name=n;c.groupId=s.querySelector('#c-g').value;
       if(gt.value){const a=calcMoney(s.querySelector('#g-a').value);if(isNaN(a)||a<=0){toast('Importo obiettivo non valido');return}
-        c.goal={type:gt.value,amount:a};if(gt.value==='entro'){const d=s.querySelector('#g-d').value;if(!d){toast('Scegli la data');return}c.goal.date=d}}
+        c.goal={type:gt.value,amount:a};if(gt.value==='entro'){const d=s.querySelector('#g-d').value;if(!d){toast('Scegli la data');return}c.goal.date=d;if(rs.value)c.goal.rep=rs.value}}
       else delete c.goal;
       saveStructure();close();
     };
