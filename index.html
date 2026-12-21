@@ -80,6 +80,7 @@ html:not([data-dens=comfort]) #app{padding-bottom:70px}
 .btn.dng{color:var(--neg);border-color:var(--neg)}
 .btn.sm{padding:5px 10px;font-size:13px}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap}
+.sheet>.row-btns:last-child{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));background:var(--card);margin:10px -16px calc(-20px - env(safe-area-inset-bottom));padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);z-index:2}
 .empty{text-align:center;color:var(--ink2);padding:30px 10px}
 </style>
 <div id="app"><div class="empty" id="boot">Caricamento del budget…</div></div>
@@ -177,8 +178,8 @@ nav.tabs button.on{color:var(--acc);font-weight:650}
 </style>
 
 <style>
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:40;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:40;display:flex;align-items:flex-end;justify-content:center;padding-bottom:var(--sheet-bottom,0px)}
+.sheet{background:var(--card);width:100%;max-width:560px;max-height:min(92vh,var(--sheet-max,92vh));overflow:auto;overscroll-behavior:contain;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
 @media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:18px}}
 .sheet h2{font-size:18px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
 .sheet h2 span{flex:1}
@@ -1193,9 +1194,15 @@ function ynabPlan(text,order){
     const v=calcMoney(raw,base());
     if(isNaN(v)){out.textContent='…';out.classList.add('bad')}else out.textContent='= '+plain(v)+' €';
   }
-  function place(){const vv=window.visualViewport;bar.style.bottom=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop)+'px':'0'}
+  function place(){
+    const vv=window.visualViewport,kb=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0;
+    bar.style.bottom=kb+'px';
+    const on=bar.classList.contains('on'),bh=on?bar.offsetHeight:0,r=document.documentElement.style;
+    if(on){r.setProperty('--sheet-bottom',(kb+bh)+'px');r.setProperty('--sheet-max',Math.max(220,(vv?vv.height:window.innerHeight)-bh-12)+'px')}
+    else{r.removeProperty('--sheet-bottom');r.removeProperty('--sheet-max')}
+  }
   document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('calc')){cur=t;bar.classList.add('on');place();preview()}});
-  document.addEventListener('focusout',e=>{if(e.target===cur){cur=null;bar.classList.remove('on');out.textContent=''}});
+  document.addEventListener('focusout',e=>{if(e.target===cur){cur=null;bar.classList.remove('on');out.textContent='';place()}});
   document.addEventListener('input',e=>{if(e.target===cur)preview()});
   if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place)}
   bar.addEventListener('pointerdown',e=>{
