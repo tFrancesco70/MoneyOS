@@ -376,6 +376,11 @@ function compute(target){
   }
   return out;
 }
+function isHid(c){const g=S.structure.groups.find(x=>x.id===c.groupId);return !!(c.hidden||(g&&g.hidden))}
+function toggleHide(o,isGroup){
+  if(!o.hidden){const R=compute(curPeriod());const cs=isGroup?S.structure.categories.filter(c=>c.groupId===o.id):[o];const av=cs.reduce((a,c)=>a+((R.rows[c.id]||{}).avail||0),0);if(av)toast('Resta '+money(av)+' di disponibile: lo trovi in «Nascoste»')}
+  o.hidden=!o.hidden;if(!o.hidden)delete o.hidden;saveStructure();
+}
 function periodsBetween(k,dk){let n=1,x=k,g=0;while(x<dk&&g<2000){x=pNext(x);if(x<=dk)n++;g++}return n}
 function goalInfo(c,r,k){
   const g=c.goal; if(!g||!g.amount) return null;
@@ -675,7 +680,7 @@ function viewBudget(){
   const k=curPeriod(),R=compute(k),st=S.structure;
   const rtaCls=R.rta>0?'pos':R.rta<0?'neg':'zero';
   let needTot=0;const gi={};
-  for(const c of st.categories){if(c.hidden)continue;const g=goalInfo(c,R.rows[c.id],k);gi[c.id]=g;if(g)needTot+=g.need}
+  for(const c of st.categories){if(isHid(c))continue;const g=goalInfo(c,R.rows[c.id],k);gi[c.id]=g;if(g)needTot+=g.need}
   let h=`<div class="top"><button class="ib" id="pp" aria-label="Periodo precedente">‹</button><h1>${esc(pLabel(k))}<span class="sub">${k===pStart(D.today())?'Periodo attuale':'&nbsp;'}</span></h1><button class="ib" id="pn" aria-label="Periodo successivo">›</button></div><div class="wrap">`;
   const pm=st.settings.period;
   h+=`<div class="seg pseg" role="group" aria-label="Durata del periodo">${[['week','Settimana'],['biweek','2 settimane'],['month','Mese']].map(([v,l])=>`<button data-p="${v}" class="${pm===v?'on':''}" aria-pressed="${pm===v}">${l}</button>`).join('')}</div>`;
@@ -685,7 +690,7 @@ function viewBudget(){
   if(!st.categories.length) h+=`<div class="empty">Nessuna sottocategoria. Aggiungile da Altro → Categorie.</div>`;
   h+=`<div class="chead"><span>Sottocategoria</span><span>Assegnato</span><span>Spesa</span><span>Disponibile</span></div>`;
   for(const g of st.groups){
-    const cs=st.categories.filter(c=>c.groupId===g.id&&!c.hidden);if(!cs.length&&g.hidden)continue;
+    if(g.hidden)continue;const cs=st.categories.filter(c=>c.groupId===g.id&&!c.hidden);if(!cs.length&&st.categories.some(c=>c.groupId===g.id))continue;
     let ta=0,tv=0,tsp=0;for(const c of cs){ta+=R.rows[c.id].assigned;tv+=R.rows[c.id].avail;tsp+=-R.rows[c.id].activity}
     const col=S.collapsed[g.id];
     h+=`<section class="grp"><div class="grp-h" data-g="${g.id}"><span>${col?'▸':'▾'} ${esc(g.name)}</span><span class="num">${money(ta)}</span><span class="num" style="font-weight:500;color:var(--ink2)">${tsp?money(tsp):'–'}</span><span class="num">${money(tv)}</span></div>`;
@@ -698,6 +703,11 @@ function viewBudget(){
     }
     h+=`</section>`;
   }
+  const hid=st.categories.filter(isHid);
+  if(hid.length){
+    h+=`<button class="btn sm" id="showhid" style="margin:2px 0 8px">${S.showHid?'▾':'▸'} Nascoste (${hid.length})</button>`;
+    if(S.showHid) h+=`<section class="grp">`+hid.map(c=>{const r=R.rows[c.id],g=st.groups.find(x=>x.id===c.groupId);return `<div class="crow hid" style="grid-template-columns:1fr auto auto"><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span><small class="num">${esc(g?g.name:'')}${g&&g.hidden&&!c.hidden?' (categoria nascosta)':''}</small></div><span class="pill ${r.avail<0?'neg':r.avail===0?'zero':'pos'} num" data-c="${c.id}">${money(r.avail)}</span><button class="btn sm" data-unh="${c.id}">Mostra</button></div>`}).join('')+`</section>`;
+  }
   h+=`<p class="muted small">Suggerimento: nel campo Assegnato scrivi “+20” o “-5” per aggiungere o togliere. Lo sforamento di una sottocategoria viene scalato dal Pronto da assegnare del periodo dopo, come in YNAB.</p></div>`;
   return h;
 }
@@ -706,6 +716,8 @@ function bindBudget(){
   document.querySelectorAll('.pseg button').forEach(b=>b.onclick=()=>switchPeriod(b.dataset.p));
   $('#pp').onclick=()=>{S.period=pPrev(k);render()};
   $('#pn').onclick=()=>{S.period=pNext(k);render()};
+  const sh=document.getElementById('showhid');if(sh)sh.onclick=()=>{S.showHid=!S.showHid;render()};
+  document.querySelectorAll('[data-unh]').forEach(b=>b.onclick=e=>{e.stopPropagation();const c=cat(b.dataset.unh),g=S.structure.groups.find(x=>x.id===c.groupId);if(g&&g.hidden){delete g.hidden}delete c.hidden;saveStructure()});
   document.querySelectorAll('.grp-h').forEach(e=>e.onclick=()=>{const g=e.dataset.g;S.collapsed[g]=!S.collapsed[g];lsSet('bud.coll',S.collapsed);render()});
   document.querySelectorAll('.addtx').forEach(b=>b.onclick=e=>{e.stopPropagation();if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}txSheet(null,b.dataset.c)});
   document.querySelectorAll('.nm[data-c],.pill[data-c],.sp[data-c]').forEach(e=>e.onclick=()=>catSheet(e.dataset.c));
@@ -722,7 +734,7 @@ function bindBudget(){
   });
   const f=$('#fillg');if(f)f.onclick=()=>{
     const R=compute(k);let n=0;
-    for(const c of S.structure.categories){if(c.hidden)continue;const g=goalInfo(c,R.rows[c.id],k);if(g&&g.need>0){setAssigned(c.id,k,R.rows[c.id].assigned+g.need);n++}}
+    for(const c of S.structure.categories){if(isHid(c))continue;const g=goalInfo(c,R.rows[c.id],k);if(g&&g.need>0){setAssigned(c.id,k,R.rows[c.id].assigned+g.need);n++}}
     toast(n+' obiettivi finanziati');render();
   };
 }
@@ -797,7 +809,7 @@ function catSheet(id){
       else delete c.goal;
       saveStructure();close();
     };
-    s.querySelector('#c-hide').onclick=()=>{c.hidden=!c.hidden;saveStructure();close()};
+    s.querySelector('#c-hide').onclick=()=>{toggleHide(c,false);close()};
     s.querySelector('#c-del').onclick=()=>{
       const used=[...S.tx.values()].some(t=>t.categoryId===id)||[...S.asg.values()].some(d=>(d.a||{})[id]);
       if(used){toast('Ha movimenti o assegnazioni: nascondila invece di eliminarla');return}
@@ -1059,8 +1071,8 @@ function mgrHtml(){
   const st=S.structure;
   return st.groups.map((g,gi)=>{
     const cs=st.categories.filter(c=>c.groupId===g.id);
-    return `<div class="mgr-g"><div class="mgr-r"><span class="n">${esc(g.name)}</span><button data-gu="${g.id}" aria-label="Su"${gi?'':' disabled'}>↑</button><button data-gd="${g.id}" aria-label="Giù"${gi<st.groups.length-1?'':' disabled'}>↓</button><button data-gr="${g.id}" aria-label="Rinomina">✎</button><button data-gx="${g.id}" aria-label="Elimina">✕</button></div>`+
-    cs.map((c,ci)=>`<div class="mgr-r${c.hidden?' hid':''}"><span class="n">${esc(c.name)}${c.goal?' · 🎯':''}</span><button data-cu="${c.id}" aria-label="Su"${ci?'':' disabled'}>↑</button><button data-cd="${c.id}" aria-label="Giù"${ci<cs.length-1?'':' disabled'}>↓</button><button data-ce="${c.id}" aria-label="Modifica">✎</button></div>`).join('')+
+    return `<div class="mgr-g${g.hidden?' hid':''}"><div class="mgr-r"><span class="n">${esc(g.name)}</span><button data-gu="${g.id}" aria-label="Su"${gi?'':' disabled'}>↑</button><button data-gd="${g.id}" aria-label="Giù"${gi<st.groups.length-1?'':' disabled'}>↓</button><button data-gh="${g.id}" aria-label="${g.hidden?'Mostra categoria':'Nascondi categoria'}" title="${g.hidden?'Mostra':'Nascondi'}">${g.hidden?'👁':'🚫'}</button><button data-gr="${g.id}" aria-label="Rinomina">✎</button><button data-gx="${g.id}" aria-label="Elimina">✕</button></div>`+
+    cs.map((c,ci)=>`<div class="mgr-r${c.hidden?' hid':''}"><span class="n">${esc(c.name)}${c.goal?' · 🎯':''}</span><button data-cu="${c.id}" aria-label="Su"${ci?'':' disabled'}>↑</button><button data-cd="${c.id}" aria-label="Giù"${ci<cs.length-1?'':' disabled'}>↓</button><button data-ch="${c.id}" aria-label="${c.hidden?'Mostra':'Nascondi'}" title="${c.hidden?'Mostra':'Nascondi'}">${c.hidden?'👁':'🚫'}</button><button data-ce="${c.id}" aria-label="Modifica">✎</button></div>`).join('')+
     `<div class="mgr-r" style="background:none;font-weight:400"><button data-ca="${g.id}" style="padding:0 10px">+ Sottocategoria</button></div></div>`;
   }).join('');
 }
@@ -1095,6 +1107,8 @@ function bindSet(){
   const on=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=()=>fn(b));
   on('[data-gu]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gu),-1);saveStructure()});
   on('[data-gd]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gd),1);saveStructure()});
+  on('[data-gh]',b=>toggleHide(grp(b.dataset.gh),true));
+  on('[data-ch]',b=>toggleHide(cat(b.dataset.ch),false));
   on('[data-gr]',b=>{const g=grp(b.dataset.gr);nameSheet('Rinomina categoria',g.name,v=>{g.name=v;saveStructure()})});
   on('[data-gx]',b=>{const id=b.dataset.gx;if(st.categories.some(c=>c.groupId===id)){toast('Sposta o elimina prima le sottocategorie');return}
     confirmSheet('Eliminare la categoria “'+grp(id).name+'”?','Elimina',()=>{st.groups=st.groups.filter(g=>g.id!==id);saveStructure()})});
