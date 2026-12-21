@@ -1056,13 +1056,13 @@ function viewSet(){
   <label class="fld" id="s-ancl"${st.period==='month'?' hidden':''}><span>Un periodo inizia il</span><input type="date" id="s-anc" value="${esc(st.anchor)}"></label>
   <p class="muted small" style="margin:0">Se cambi durata, le assegnazioni già fatte restano e vengono sommate nel periodo che le contiene.</p></div>
   <div class="sect-t">Categorie e sottocategorie</div><div id="mgr">${mgrHtml()}</div>
-  <div class="row-btns" style="margin-bottom:8px"><button class="btn" id="g-add">+ Nuova categoria</button><button class="btn" id="g-rec">Imposta target consigliati</button></div>
+  <div class="row-btns" style="margin-bottom:8px"><button class="btn" id="g-add">+ Nuova categoria</button></div>
   <div class="sect-t">Account</div><div class="card"><p class="small muted" style="margin:0 0 8px">Accesso come <b>${esc(Store.email)}</b></p><div class="row-btns"><button class="btn" id="d-out">Esci</button></div></div>
   <div class="sect-t">Dati</div><div class="card">
   <p class="small muted" style="margin-top:0">I dati sono nel tuo database Supabase, si sincronizzano tra i dispositivi e restano disponibili offline. ${S.tx.size} movimenti.</p>
   <p class="small" id="bk-st" style="margin:0 0 8px">${backupStatus()}</p>
   <div class="row-btns" style="margin-bottom:10px"><button class="btn pri" id="d-bk">Backup (scarica file)</button></div>
-  <div class="row-btns"><button class="btn" id="d-exp">Copia JSON</button><button class="btn" id="d-imp">Importa JSON</button><button class="btn" id="d-ynab">Importa CSV da YNAB</button></div>
+  <div class="row-btns"><button class="btn" id="d-exp">Copia JSON</button><button class="btn" id="d-imp">Importa JSON</button></div>
   <div class="row-btns" style="margin-top:10px"><button class="btn dng" id="d-wipe">Cancella tutto</button></div></div>
   <div style="text-align:center;margin:26px 0 6px"><button id="hidbtn" aria-label="Mostra le categorie nascoste" style="opacity:.28;border:1px solid var(--line);background:none;color:var(--ink2);width:26px;height:26px;border-radius:50%;font-size:12px;font-weight:600;cursor:pointer">N</button></div>
   </div>`;
@@ -1122,9 +1122,8 @@ function bindSet(){
   on('[data-cu]',b=>swapCat(b.dataset.cu,-1));on('[data-cd]',b=>swapCat(b.dataset.cd,1));
   on('[data-ce]',b=>catSheet(b.dataset.ce));
   on('[data-ca]',b=>nameSheet('Nuova sottocategoria','',v=>{st.categories.push({id:uid(),groupId:b.dataset.ca,name:v});saveStructure()}));
-  $('#g-rec').onclick=()=>confirmSheet('Imposto i target consigliati (calcolati sulle spese YNAB di apr–nov) sulle sottocategorie con lo stesso nome. Gli obiettivi che hai già su quelle sottocategorie vengono sostituiti; le assegnazioni restano.','Imposta',()=>{const G=recGoals(st.settings.period);let n=0;for(const c of st.categories){if(G[c.name]){c.goal=Object.assign({},G[c.name]);n++}}saveStructure();toast(n+' target impostati')});
   $('#g-add').onclick=()=>nameSheet('Nuova categoria','',v=>{st.groups.push({id:uid(),name:v});saveStructure()});
-  $('#d-bk').onclick=doBackup;$('#d-exp').onclick=exportSheet;$('#d-imp').onclick=importSheet;$('#d-ynab').onclick=ynabSheet;
+  $('#d-bk').onclick=doBackup;$('#d-exp').onclick=exportSheet;$('#d-imp').onclick=importSheet;
   $('#d-wipe').onclick=()=>confirmSheet('Cancellare budget, conti e movimenti? Non si può annullare: esporta prima un backup.','Cancella tutto',wipeAll);
 }
 function exportData(){return {app:'budget-buste',version:1,exportedAt:new Date().toISOString(),structure:S.structure,transactions:[...S.tx.values()],assignments:[...S.asg.values()]}}
