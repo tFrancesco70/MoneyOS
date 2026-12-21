@@ -545,7 +545,8 @@ function showLoadError(e){
 }
 let readyOnce=false;
 function onReady(){
-  if(!readyOnce){readyOnce=true;S.period=null;$('#tabs').hidden=false}
+  if(!readyOnce){readyOnce=true;S.period=null;$('#tabs').hidden=false;
+    setTimeout(()=>{const t=lsGet('mos.lastbackup',null);if(S.tx.size&&(!t||Date.now()-t>30*864e5))toast('Backup scaduto: Altro → Dati → Backup')},2500)}
   renderSoon();
 }
 
@@ -1016,7 +1017,9 @@ function viewSet(){
   <div class="sect-t">Account</div><div class="card"><p class="small muted" style="margin:0 0 8px">Accesso come <b>${esc(Store.email)}</b></p><div class="row-btns"><button class="btn" id="d-out">Esci</button></div></div>
   <div class="sect-t">Dati</div><div class="card">
   <p class="small muted" style="margin-top:0">I dati sono nel tuo database Supabase, si sincronizzano tra i dispositivi e restano disponibili offline. ${S.tx.size} movimenti.</p>
-  <div class="row-btns"><button class="btn" id="d-exp">Esporta JSON</button><button class="btn" id="d-imp">Importa JSON</button><button class="btn" id="d-ynab">Importa CSV da YNAB</button></div>
+  <p class="small" id="bk-st" style="margin:0 0 8px">${backupStatus()}</p>
+  <div class="row-btns" style="margin-bottom:10px"><button class="btn pri" id="d-bk">Backup (scarica file)</button></div>
+  <div class="row-btns"><button class="btn" id="d-exp">Copia JSON</button><button class="btn" id="d-imp">Importa JSON</button><button class="btn" id="d-ynab">Importa CSV da YNAB</button></div>
   <div class="row-btns" style="margin-top:10px"><button class="btn dng" id="d-wipe">Cancella tutto</button></div></div>
   </div>`;
   return h;
@@ -1071,10 +1074,23 @@ function bindSet(){
   on('[data-ca]',b=>nameSheet('Nuova sottocategoria','',v=>{st.categories.push({id:uid(),groupId:b.dataset.ca,name:v});saveStructure()}));
   $('#g-rec').onclick=()=>confirmSheet('Imposto i target consigliati (calcolati sulle spese YNAB di apr–nov) sulle sottocategorie con lo stesso nome. Gli obiettivi che hai già su quelle sottocategorie vengono sostituiti; le assegnazioni restano.','Imposta',()=>{const G=recGoals(st.settings.period);let n=0;for(const c of st.categories){if(G[c.name]){c.goal=Object.assign({},G[c.name]);n++}}saveStructure();toast(n+' target impostati')});
   $('#g-add').onclick=()=>nameSheet('Nuova categoria','',v=>{st.groups.push({id:uid(),name:v});saveStructure()});
-  $('#d-exp').onclick=exportSheet;$('#d-imp').onclick=importSheet;$('#d-ynab').onclick=ynabSheet;
+  $('#d-bk').onclick=doBackup;$('#d-exp').onclick=exportSheet;$('#d-imp').onclick=importSheet;$('#d-ynab').onclick=ynabSheet;
   $('#d-wipe').onclick=()=>confirmSheet('Cancellare budget, conti e movimenti? Non si può annullare: esporta prima un backup.','Cancella tutto',wipeAll);
 }
 function exportData(){return {app:'budget-buste',version:1,exportedAt:new Date().toISOString(),structure:S.structure,transactions:[...S.tx.values()],assignments:[...S.asg.values()]}}
+function backupStatus(){
+  const t=lsGet('mos.lastbackup',null);if(!t)return '<span style="color:var(--neg)">Nessun backup fatto su questo dispositivo.</span>';
+  const d=Math.floor((Date.now()-t)/864e5),when=new Date(t).toLocaleDateString('it-IT');
+  return d>30?`<span style="color:var(--neg)">Ultimo backup: ${when} (${d} giorni fa). Ne serve uno nuovo.</span>`:`<span class="muted">Ultimo backup: ${when}${d?` (${d} giorni fa)`:' (oggi)'}.</span>`;
+}
+function doBackup(){
+  const d=new Date(),pad=n=>String(n).padStart(2,'0'),name=`MoneyOS-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;
+  const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  lsSet('mos.lastbackup',Date.now());const el=document.getElementById('bk-st');if(el)el.innerHTML=backupStatus();
+  toast('Backup scaricato: '+name);
+}
 function exportSheet(){
   const txt=JSON.stringify(exportData());
   sheet(`<h2><span>Esporta</span><button class="ib" data-close aria-label="Chiudi">×</button></h2><p class="small muted">Copia il testo e salvalo in un file .json: è il backup completo, e il formato con cui i dati passeranno in LifeOS.</p><label class="fld"><textarea id="ex" readonly>${esc(txt)}</textarea></label><div class="row-btns"><button class="btn pri" id="ex-c">Copia</button></div>`,s=>{
