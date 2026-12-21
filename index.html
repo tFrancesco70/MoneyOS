@@ -38,13 +38,16 @@ html:not([data-dens=comfort]) .rta b{display:inline;font-size:20px}
 html:not([data-dens=comfort]) .rta .lbl{font-size:12px;order:-1;flex:1}
 html:not([data-dens=comfort]) .rta .det{flex-basis:100%;font-size:11px;margin-top:0}
 html:not([data-dens=comfort]) .needbar{padding:4px 10px;margin-bottom:6px;font-size:12px;border-radius:8px}
-html:not([data-dens=comfort]) .chead{padding:0 10px 3px;font-size:10px;grid-template-columns:1fr 88px 84px;gap:6px}
+html:not([data-dens=comfort]) .chead{padding:0 10px 3px;font-size:10px;grid-template-columns:1fr 66px 50px 66px;gap:5px}
 html:not([data-dens=comfort]) .grp{margin-bottom:5px;border-radius:8px}
-html:not([data-dens=comfort]) .grp-h{padding:5px 10px;font-size:13px;grid-template-columns:1fr 88px 84px;gap:6px}
+html:not([data-dens=comfort]) .grp-h{padding:5px 10px;font-size:13px;grid-template-columns:1fr 66px 50px 66px;gap:5px}
 html:not([data-dens=comfort]) .grp-h span:not(:first-child){font-size:12px}
-html:not([data-dens=comfort]) .crow{padding:3px 10px;gap:6px;grid-template-columns:1fr 88px 84px;min-height:34px}
+html:not([data-dens=comfort]) .crow{padding:3px 10px;gap:5px;grid-template-columns:1fr 66px 50px 66px;min-height:34px}
 html:not([data-dens=comfort]) .crow .nm{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;line-height:1.25}
-html:not([data-dens=comfort]) .crow .nm .t{display:block;flex-basis:100%;font-size:14px}
+html:not([data-dens=comfort]) .crow .nm .t{display:block;flex-basis:100%;font-size:14px;white-space:normal;line-height:1.2}
+html:not([data-dens=comfort]) .crow .as{padding:6px 5px;font-size:14px}
+html:not([data-dens=comfort]) .sp{font-size:11.5px}
+html:not([data-dens=comfort]) .crow .pill{padding:1px 6px;font-size:12px}
 html:not([data-dens=comfort]) .crow .nm small{display:inline;font-size:11px}
 html:not([data-dens=comfort]) .gbar{flex-basis:100%;height:2px;margin-top:2px}
 html:not([data-dens=comfort]) .gtxt{font-size:11px;margin-top:0}
@@ -112,18 +115,20 @@ nav.tabs button.on{color:var(--acc);font-weight:650}
 .rta .det{font-size:12px;opacity:.85;margin-top:2px}
 .needbar{display:flex;align-items:center;gap:10px;background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px}
 .needbar span{flex:1}
-.chead{display:grid;grid-template-columns:1fr 96px 92px;gap:8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);padding:0 12px 6px}
+.chead{display:grid;grid-template-columns:1fr 84px 64px 84px;gap:8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);padding:0 12px 6px}
 .chead span:not(:first-child){text-align:right}
 .grp{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
-.grp-h{display:grid;grid-template-columns:1fr 96px 92px;gap:8px;align-items:center;padding:10px 12px;background:var(--zero-bg);font-weight:650;font-size:14px;cursor:pointer}
+.grp-h{display:grid;grid-template-columns:1fr 84px 64px 84px;gap:8px;align-items:center;padding:10px 12px;background:var(--zero-bg);font-weight:650;font-size:14px;cursor:pointer}
 .grp-h span:not(:first-child){text-align:right;font-size:13px}
-.crow{display:grid;grid-template-columns:1fr 96px 92px;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}
+.crow{display:grid;grid-template-columns:1fr 84px 64px 84px;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}
 .crow .l{display:flex;align-items:center;gap:8px;min-width:0}
 .crow .nm{min-width:0;flex:1;cursor:pointer}
 .addtx{flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--acc);font-size:18px;line-height:1;font-weight:600;padding:0;cursor:pointer}
 .addtx:active{background:var(--acc);color:var(--acc-ink)}
 .crow .nm .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .crow .nm small{display:block;color:var(--ink2);font-size:12px}
+.sp{text-align:right;font-size:12px;color:var(--ink2);white-space:nowrap}
+.sp.z{opacity:.45}
 .as{width:100%;text-align:right;border:1px solid transparent;background:var(--bg);border-radius:8px;padding:6px 7px}
 .as:focus{outline:none;border-color:var(--acc);background:var(--card)}
 .pill{justify-self:end;border-radius:20px;padding:3px 9px;font-weight:650;font-size:13px;white-space:nowrap}
@@ -678,18 +683,18 @@ function viewBudget(){
   <div class="det">Entrate del periodo ${money(R.income)}${R.overPrev?` · sforamenti precedenti −${money(R.overPrev)}`:''}${R.futureAsg?` · assegnato in futuro ${money(R.futureAsg)}`:''}</div></div>`;
   if(needTot>0) h+=`<div class="needbar"><span>Da finanziare per gli obiettivi: <b class="num">${money(needTot)}</b></span><button class="btn sm" id="fillg">Assegna</button></div>`;
   if(!st.categories.length) h+=`<div class="empty">Nessuna sottocategoria. Aggiungile da Altro → Categorie.</div>`;
-  h+=`<div class="chead"><span>Sottocategoria</span><span>Assegnato</span><span>Disponibile</span></div>`;
+  h+=`<div class="chead"><span>Sottocategoria</span><span>Assegnato</span><span>Spesa</span><span>Disponibile</span></div>`;
   for(const g of st.groups){
     const cs=st.categories.filter(c=>c.groupId===g.id&&!c.hidden);if(!cs.length&&g.hidden)continue;
-    let ta=0,tv=0;for(const c of cs){ta+=R.rows[c.id].assigned;tv+=R.rows[c.id].avail}
+    let ta=0,tv=0,tsp=0;for(const c of cs){ta+=R.rows[c.id].assigned;tv+=R.rows[c.id].avail;tsp+=-R.rows[c.id].activity}
     const col=S.collapsed[g.id];
-    h+=`<section class="grp"><div class="grp-h" data-g="${g.id}"><span>${col?'▸':'▾'} ${esc(g.name)}</span><span class="num">${money(ta)}</span><span class="num">${money(tv)}</span></div>`;
+    h+=`<section class="grp"><div class="grp-h" data-g="${g.id}"><span>${col?'▸':'▾'} ${esc(g.name)}</span><span class="num">${money(ta)}</span><span class="num" style="font-weight:500;color:var(--ink2)">${tsp?money(tsp):'–'}</span><span class="num">${money(tv)}</span></div>`;
     if(!col) for(const c of cs){
       const r=R.rows[c.id],gg=gi[c.id];
       let pc=r.avail<0?'neg':r.avail===0?'zero':'pos';if(gg&&gg.need>0&&r.avail>=0)pc='warn';
-      h+=`<div class="crow"><div class="l"><button class="addtx" data-c="${c.id}" aria-label="Aggiungi movimento in ${esc(c.name)}">+</button><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span><small class="num">Speso ${money(-r.activity)}</small>`;
+      h+=`<div class="crow"><div class="l"><button class="addtx" data-c="${c.id}" aria-label="Aggiungi movimento in ${esc(c.name)}">+</button><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span>`;
       if(gg) h+=`<div class="gbar ${gg.need?'':'done'}"><i style="width:${Math.round(gg.prog*100)}%"></i></div><div class="gtxt ${gg.need?'':'done'}">${gg.need?'Mancano '+money(gg.need):'Obiettivo coperto'}</div>`;
-      h+=`</div></div><input class="as num calc" inputmode="decimal" data-c="${c.id}" value="${plain(r.assigned)}" aria-label="Assegnato a ${esc(c.name)}"><span class="pill ${pc} num" data-c="${c.id}">${money(r.avail)}</span></div>`;
+      h+=`</div></div><input class="as num calc" inputmode="decimal" data-c="${c.id}" value="${plain(r.assigned)}" aria-label="Assegnato a ${esc(c.name)}"><span class="sp num${r.activity?'':' z'}" data-c="${c.id}">${r.activity?money(-r.activity):'–'}</span><span class="pill ${pc} num" data-c="${c.id}">${money(r.avail)}</span></div>`;
     }
     h+=`</section>`;
   }
@@ -703,7 +708,7 @@ function bindBudget(){
   $('#pn').onclick=()=>{S.period=pNext(k);render()};
   document.querySelectorAll('.grp-h').forEach(e=>e.onclick=()=>{const g=e.dataset.g;S.collapsed[g]=!S.collapsed[g];lsSet('bud.coll',S.collapsed);render()});
   document.querySelectorAll('.addtx').forEach(b=>b.onclick=e=>{e.stopPropagation();if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}txSheet(null,b.dataset.c)});
-  document.querySelectorAll('.nm[data-c],.pill[data-c]').forEach(e=>e.onclick=()=>catSheet(e.dataset.c));
+  document.querySelectorAll('.nm[data-c],.pill[data-c],.sp[data-c]').forEach(e=>e.onclick=()=>catSheet(e.dataset.c));
   document.querySelectorAll('input.as').forEach(inp=>{
     inp.onfocus=()=>setTimeout(()=>inp.select(),0);
     inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()};
