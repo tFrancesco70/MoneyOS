@@ -139,6 +139,9 @@ nav.tabs button.on{color:var(--acc);font-weight:650}
 .gbar{height:4px;border-radius:2px;background:var(--zero-bg);margin-top:5px;overflow:hidden}
 .gbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
 .gbar.done i{background:var(--pos)}
+.todaybtn{border:1px solid var(--acc);background:none;color:var(--acc);border-radius:12px;padding:1px 10px;font-size:12px;font-weight:600;cursor:pointer;margin-top:2px}
+.as.ok{background:var(--pos-bg);color:var(--pos);border-color:transparent}
+.as.ok:focus{background:var(--pos-bg);border-color:var(--pos)}
 .gtxt{font-size:11px;color:var(--warn);margin-top:2px}
 .gtxt.done{color:var(--pos)}
 </style>
@@ -681,7 +684,7 @@ function viewBudget(){
   const rtaCls=R.rta>0?'pos':R.rta<0?'neg':'zero';
   let needTot=0;const gi={};
   for(const c of st.categories){if(isHid(c))continue;const g=goalInfo(c,R.rows[c.id],k);gi[c.id]=g;if(g)needTot+=g.need}
-  let h=`<div class="top"><button class="ib" id="pp" aria-label="Periodo precedente">‹</button><h1>${esc(pLabel(k))}<span class="sub">${k===pStart(D.today())?'Periodo attuale':'&nbsp;'}</span></h1><button class="ib" id="pn" aria-label="Periodo successivo">›</button></div><div class="wrap">`;
+  let h=`<div class="top"><button class="ib" id="pp" aria-label="Periodo precedente">‹</button><h1>${esc(pLabel(k))}<span class="sub">${k===pStart(D.today())?'Periodo attuale':'<button class="todaybtn" id="pt">↺ Torna a oggi</button>'}</span></h1><button class="ib" id="pn" aria-label="Periodo successivo">›</button></div><div class="wrap">`;
   const pm=st.settings.period;
   h+=`<div class="seg pseg" role="group" aria-label="Durata del periodo">${[['week','Settimana'],['biweek','2 settimane'],['month','Mese']].map(([v,l])=>`<button data-p="${v}" class="${pm===v?'on':''}" aria-pressed="${pm===v}">${l}</button>`).join('')}</div>`;
   h+=`<div class="rta ${rtaCls}"><span class="lbl">${R.rta<0?'Hai assegnato troppo':'Pronto da assegnare'}</span><b class="num">${money(R.rta)}</b>
@@ -698,8 +701,8 @@ function viewBudget(){
       const r=R.rows[c.id],gg=gi[c.id];
       let pc=r.avail<0?'neg':r.avail===0?'zero':'pos';if(gg&&gg.need>0&&r.avail>=0)pc='warn';
       h+=`<div class="crow"><div class="l"><button class="addtx" data-c="${c.id}" aria-label="Aggiungi movimento in ${esc(c.name)}">+</button><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span>`;
-      if(gg) h+=`<div class="gbar ${gg.need?'':'done'}"><i style="width:${Math.round(gg.prog*100)}%"></i></div><div class="gtxt ${gg.need?'':'done'}">${gg.need?'Mancano '+money(gg.need):'Obiettivo coperto'}</div>`;
-      h+=`</div></div><input class="as num calc" inputmode="decimal" data-c="${c.id}" value="${plain(r.assigned)}" aria-label="Assegnato a ${esc(c.name)}"><span class="sp num${r.activity?'':' z'}" data-c="${c.id}">${r.activity?money(-r.activity):'–'}</span><span class="pill ${pc} num" data-c="${c.id}">${money(r.avail)}</span></div>`;
+      if(gg&&gg.need>0) h+=`<div class="gtxt num">${money(gg.need)}</div>`;
+      h+=`</div></div><input class="as num calc${gg&&gg.need<=0?' ok':''}" inputmode="decimal" data-c="${c.id}" value="${plain(r.assigned)}" aria-label="Assegnato a ${esc(c.name)}"><span class="sp num${r.activity?'':' z'}" data-c="${c.id}">${r.activity?money(-r.activity):'–'}</span><span class="pill ${pc} num" data-c="${c.id}">${money(r.avail)}</span></div>`;
     }
     h+=`</section>`;
   }
@@ -708,13 +711,14 @@ function viewBudget(){
   if(hid.length){
     if(S.showHid) h+=`<div class="sect-t" style="margin-top:6px;display:flex;align-items:center"><span style="flex:1">Nascoste</span><button class="btn sm" id="hclose">Chiudi</button></div><section class="grp">`+hid.map(c=>{const r=R.rows[c.id],g=st.groups.find(x=>x.id===c.groupId);return `<div class="crow hid" style="grid-template-columns:1fr auto auto"><div class="nm" data-c="${c.id}"><span class="t">${esc(c.name)}</span><small class="num">${esc(g?g.name:'')}${g&&g.hidden&&!c.hidden?' (categoria nascosta)':''}</small></div><span class="pill ${r.avail<0?'neg':r.avail===0?'zero':'pos'} num" data-c="${c.id}">${money(r.avail)}</span><button class="btn sm" data-unh="${c.id}">Mostra</button></div>`}).join('')+`</section>`;
   }
-  h+=`<p class="muted small">Suggerimento: nel campo Assegnato scrivi “+20” o “-5” per aggiungere o togliere. Lo sforamento di una sottocategoria viene scalato dal Pronto da assegnare del periodo dopo, come in YNAB.</p></div>`;
+  h+=`</div>`;
   return h;
 }
 function bindBudget(){
   const k=curPeriod();
   document.querySelectorAll('.pseg button').forEach(b=>b.onclick=()=>switchPeriod(b.dataset.p));
   $('#pp').onclick=()=>{S.period=pPrev(k);render()};
+  const pt=document.getElementById('pt');if(pt)pt.onclick=()=>{S.period=null;render();window.scrollTo(0,0)};
   $('#pn').onclick=()=>{S.period=pNext(k);render()};
   document.querySelectorAll('[data-unh]').forEach(b=>b.onclick=e=>{e.stopPropagation();const c=cat(b.dataset.unh),g=S.structure.groups.find(x=>x.id===c.groupId);if(g&&g.hidden){delete g.hidden}delete c.hidden;saveStructure()});
   const hc=document.getElementById('hclose');if(hc)hc.onclick=()=>{S.showHid=false;render();window.scrollTo(0,0)};
