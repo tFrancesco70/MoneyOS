@@ -315,11 +315,28 @@ function nextDue(g,k){
 /* ---------- movimenti ricorrenti ---------- */
 function recNext(r){return repAdd(r.d0,r.rep,r.i||0)}
 function recDue(){const t=D.today();return (S.structure.recurring||[]).filter(r=>!r.off&&recNext(r)<=t).sort((a,b)=>recNext(a).localeCompare(recNext(b)))}
-function recConfirm(id){
+function syncLink(c,on,acc,payee){
+  const L=S.structure.recurring=S.structure.recurring||[],ex=L.find(r=>r.linked===c.id),g=c.goal;
+  const rest=L.filter(r=>r.linked!==c.id);
+  if(!on||!g||g.type!=='entro'||!g.rep){S.structure.recurring=rest;return}
+  const keep=ex&&ex.src===g.date&&ex.rep===g.rep;
+  const nr={id:'gl_'+c.id,linked:c.id,accountId:acc,categoryId:c.id,amount:-g.amount,payee,memo:'',rep:g.rep,src:g.date,d0:keep?ex.d0:nextDue(g,D.today()),i:keep?(ex.i||0):0};
+  if(ex&&ex.off)nr.off=true;
+  rest.push(nr);S.structure.recurring=rest;
+}
+function recAmtSheet(r){
+  sheet(`<h2><span>${esc(r.payee||'Movimento')} · ${esc(D.label(recNext(r),{day:'numeric',month:'short'}))}</span><button class="ib" data-close aria-label="Chiudi">×</button></h2>
+  <label class="fld"><span>Importo</span><input id="ra" class="big num calc" inputmode="decimal" value="${plain(Math.abs(r.amount))}"></label>
+  <div class="row-btns"><button class="btn pri" id="ra-ok">Conferma</button><button class="btn" data-close>Annulla</button></div>`,(s,close)=>{
+    s.querySelector('#ra-ok').onclick=()=>{const a=calcMoney(s.querySelector('#ra').value);if(isNaN(a)||a<=0){toast('Inserisci l’importo');return}close();recConfirm(r.id,-a)};
+  });
+}
+function recConfirm(id,amt){
   const r=(S.structure.recurring||[]).find(x=>x.id===id);if(!r)return;
+  if(r.linked&&amt===undefined){recAmtSheet(r);return}
   if(!acct(r.accountId)){toast('Il conto di questo movimento non esiste più');return}
   if(r.categoryId&&r.categoryId!=='income'&&!cat(r.categoryId)){toast('La sottocategoria non esiste più: modifica il movimento ricorrente');return}
-  Store.saveTx({id:uid(),kind:'tx',date:recNext(r),accountId:r.accountId,categoryId:r.categoryId||null,amount:r.amount,payee:r.payee||'',memo:r.memo||'',cleared:false,ts:Date.now()});
+  Store.saveTx({id:uid(),kind:'tx',date:recNext(r),accountId:r.accountId,categoryId:r.categoryId||null,amount:amt!==undefined?amt:r.amount,payee:r.payee||'',memo:r.memo||'',cleared:false,ts:Date.now()});
   r.i=(r.i||0)+1;saveStructure();toast('Registrato');
 }
 function recSkip(id){const r=(S.structure.recurring||[]).find(x=>x.id===id);if(!r)return;r.i=(r.i||0)+1;saveStructure()}
@@ -823,7 +840,7 @@ function acctOptions(sel,onlyOpen){return S.structure.accounts.filter(a=>!onlyOp
 
 /* ---------- sheet sottocategoria ---------- */
 function catSheet(id){
-  const c=cat(id);if(!c)return;const k=curPeriod(),R=compute(k),r=R.rows[id],g=c.goal||{};
+  const c=cat(id);if(!c)return;const k=curPeriod(),R=compute(k),r=R.rows[id],g=c.goal||{},lk=(S.structure.recurring||[]).find(x=>x.linked===id);
   const recent=[...S.tx.values()].filter(t=>t.categoryId===id).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
   const gi=goalInfo(c,r,k);
   sheet(`<h2><span>${esc(c.name)}</span><button class="ib" data-close aria-label="Chiudi">×</button></h2>
@@ -841,6 +858,10 @@ function catSheet(id){
   <label class="fld" id="g-dl"><span id="g-dt">Entro il</span><input type="date" id="g-d" value="${esc(g.date||'')}"></label></div>
   <label class="fld" id="g-rl"><span>Si ripete</span><select id="g-r">${Object.entries(REPS).map(([v,l])=>`<option value="${v}"${(g.rep||'')===v?' selected':''}>${l}</option>`).join('')}</select></label>
   <p class="muted small" id="g-help" style="margin-top:0"></p>
+  <div id="g-lkw" hidden><label class="fld" style="flex-direction:row;display:flex;align-items:center;gap:10px;margin:2px 0 8px"><input type="checkbox" id="g-lk"${lk?' checked':''} style="width:20px;height:20px"><span style="flex:1;font-weight:600">Registra anche il movimento alla scadenza</span></label>
+  <div id="g-lkf" style="border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:0 0 10px"><label class="fld"><span>Conto</span><select id="g-la">${acctOptions(lk?lk.accountId:'',true)}</select></label>
+  <label class="fld"><span>Beneficiario</span><input id="g-lp" value="${esc(lk?lk.payee:c.name)}" autocomplete="off"></label>
+  <p class="muted small" style="margin:0">Alla scadenza compare «Da registrare» con Conferma/Salta, con l’importo e la ripetizione dell’obiettivo (l’importo si può correggere prima di confermare).</p></div></div>
   <div class="sect-t">Impostazioni</div>
   <label class="fld"><span>Nome</span><input id="c-n" value="${esc(c.name)}"></label>
   <label class="fld"><span>Categoria</span><select id="c-g">${S.structure.groups.map(x=>`<option value="${x.id}"${x.id===c.groupId?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -849,7 +870,8 @@ function catSheet(id){
     const gt=s.querySelector('#g-t'),help=s.querySelector('#g-help'),dl=s.querySelector('#g-dl');
     const H={'':'',periodo:`Assegna questo importo ogni ${pName()} (es. spesa alimentare).`,ricarica:`Ogni ${pName()} porta il disponibile fino a questo importo, contando quello che avanza.`,saldo:'Accumula fino a questo saldo, senza scadenza (es. fondo emergenza).',entro:'Raggiungi il saldo entro la data: l’app divide quanto manca per i periodi rimasti (es. assicurazione annuale). Con «Si ripete» la data è la prima scadenza e le successive si calcolano da sole (es. abbonamento mensile).'};
     const rl=s.querySelector('#g-rl'),rs=s.querySelector('#g-r'),dt=s.querySelector('#g-dt');
-    const upd=()=>{const e=gt.value==='entro';help.textContent=H[gt.value];dl.style.visibility=e?'visible':'hidden';rl.hidden=!e;dt.textContent=e&&rs.value?'Prima scadenza':'Entro il'};upd();gt.onchange=upd;rs.onchange=upd;
+    const lkw=s.querySelector('#g-lkw'),lkc=s.querySelector('#g-lk'),lkf=s.querySelector('#g-lkf');
+    const upd=()=>{const e=gt.value==='entro';help.textContent=H[gt.value];dl.style.visibility=e?'visible':'hidden';rl.hidden=!e;dt.textContent=e&&rs.value?'Prima scadenza':'Entro il';lkw.hidden=!(e&&rs.value);lkf.hidden=!lkc.checked};upd();gt.onchange=upd;rs.onchange=upd;lkc.onchange=upd;
     const bn=s.querySelector('#cs-need');if(bn)bn.onclick=()=>{setAssigned(id,k,r.assigned+gi.need);close()};
     const bc=s.querySelector('#cs-cover');if(bc)bc.onclick=()=>{setAssigned(id,k,r.assigned-r.avail);close()};
     s.querySelector('#mv-go').onclick=()=>{
@@ -864,13 +886,14 @@ function catSheet(id){
       if(gt.value){const a=calcMoney(s.querySelector('#g-a').value);if(isNaN(a)||a<=0){toast('Importo obiettivo non valido');return}
         c.goal={type:gt.value,amount:a};if(gt.value==='entro'){const d=s.querySelector('#g-d').value;if(!d){toast('Scegli la data');return}c.goal.date=d;if(rs.value)c.goal.rep=rs.value}}
       else delete c.goal;
+      syncLink(c,!lkw.hidden&&lkc.checked,s.querySelector('#g-la').value,s.querySelector('#g-lp').value.trim()||c.name);
       saveStructure();close();
     };
     s.querySelector('#c-hide').onclick=()=>{toggleHide(c,false);close()};
     s.querySelector('#c-del').onclick=()=>{
       const used=[...S.tx.values()].some(t=>t.categoryId===id)||[...S.asg.values()].some(d=>(d.a||{})[id]);
       if(used){toast('Ha movimenti o assegnazioni: nascondila invece di eliminarla');return}
-      confirmSheet('Eliminare “'+c.name+'”?','Elimina',()=>{S.structure.categories=S.structure.categories.filter(x=>x.id!==id);saveStructure()});close();
+      confirmSheet('Eliminare “'+c.name+'”?','Elimina',()=>{S.structure.categories=S.structure.categories.filter(x=>x.id!==id);S.structure.recurring=(S.structure.recurring||[]).filter(r=>r.linked!==id);saveStructure()});close();
     };
     s.querySelectorAll('.tx[data-t]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.clr'))return;close();txSheet(S.tx.get(e.dataset.t))});
   });
@@ -1077,7 +1100,7 @@ function recSheet(r){
 function recList(){
   const L=S.structure.recurring||[];
   if(!L.length)return `<p class="muted small" style="margin:0 0 8px">Nessun movimento ricorrente. Aggiungine uno per abbonamenti, rate e entrate fisse: l’app te lo propone alla scadenza e tu confermi con un tocco.</p>`;
-  return `<div class="txl" style="margin-bottom:8px">`+L.slice().sort((a,b)=>recNext(a).localeCompare(recNext(b))).map(r=>`<div class="acct recitem${r.off?' hid':''}" data-re="${r.id}"><div class="mid">${esc(r.payee||r.memo||'Movimento')}<small class="muted" style="display:block">${esc(REPS[r.rep]||'')} · prossima ${esc(D.label(recNext(r),{day:'numeric',month:'short',year:'numeric'}))}${r.off?' · in pausa':''}</small></div><span class="num ${r.amount<0?'':'in'}">${money(r.amount)}</span></div>`).join('')+`</div>`;
+  return `<div class="txl" style="margin-bottom:8px">`+L.slice().sort((a,b)=>recNext(a).localeCompare(recNext(b))).map(r=>`<div class="acct recitem${r.off?' hid':''}" data-re="${r.id}"><div class="mid">${esc(r.payee||r.memo||'Movimento')}${r.linked?' <span style="background:var(--zero-bg);border-radius:6px;padding:1px 6px;font-size:11px">🎯 da obiettivo</span>':''}<small class="muted" style="display:block">${esc(REPS[r.rep]||'')} · prossima ${esc(D.label(recNext(r),{day:'numeric',month:'short',year:'numeric'}))}${r.off?' · in pausa':''}</small></div><span class="num ${r.amount<0?'':'in'}">${money(r.amount)}</span></div>`).join('')+`</div>`;
 }
 function periodFlows(k){
   const e=pEnd(k);let inc=0;const spend={};
@@ -1235,7 +1258,7 @@ function bindSet(){
   const st=S.structure;
   $('#d-out').onclick=()=>Store.signOut();
   $('#r-add').onclick=()=>{if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}recSheet()};
-  document.querySelectorAll('[data-re]').forEach(e=>e.onclick=()=>recSheet((S.structure.recurring||[]).find(x=>x.id===e.dataset.re)));
+  document.querySelectorAll('[data-re]').forEach(e=>e.onclick=()=>{const r=(S.structure.recurring||[]).find(x=>x.id===e.dataset.re);if(r&&r.linked){if(cat(r.linked))catSheet(r.linked);else toast('Sottocategoria non trovata');return}recSheet(r)});
   $('#hidbtn').onclick=()=>{
     if(!st||!S.structure.categories.some(isHid)){toast('Nessuna categoria nascosta');return}
     S.showHid=true;S.view='budget';lsSet('bud.view','budget');render();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50);
