@@ -324,6 +324,16 @@ function syncLink(c,on,acc,payee){
   if(ex&&ex.off)nr.off=true;
   rest.push(nr);S.structure.recurring=rest;
 }
+function defAcct(){const a=S.structure.accounts.find(x=>!x.closed&&x.onBudget!==false)||S.structure.accounts[0];return a?a.id:''}
+function ensureLinks(){
+  const st=S.structure;if(!st||!st.accounts.length)return false;let ch=false;st.recurring=st.recurring||[];
+  for(const c of st.categories){
+    const g=c.goal;if(!g||g.type!=='entro'||!g.rep||g.nolink||isHid(c))continue;
+    if(st.recurring.some(r=>r.linked===c.id))continue;
+    syncLink(c,true,defAcct(),c.name);ch=true;
+  }
+  return ch;
+}
 function recAmtSheet(r){
   sheet(`<h2><span>${esc(r.payee||'Movimento')} · ${esc(D.label(recNext(r),{day:'numeric',month:'short'}))}</span><button class="ib" data-close aria-label="Chiudi">×</button></h2>
   <label class="fld"><span>Importo</span><input id="ra" class="big num calc" inputmode="decimal" value="${plain(Math.abs(r.amount))}"></label>
@@ -645,6 +655,7 @@ let readyOnce=false;
 function onReady(){
   if(!readyOnce){readyOnce=true;S.period=null;$('#tabs').hidden=false;
     setTimeout(()=>{const t=lsGet('mos.lastbackup',null);if(S.tx.size&&(!t||Date.now()-t>30*864e5))toast('Backup scaduto: Altro → Dati → Backup')},2500)}
+  try{if(ensureLinks())Store.saveStructure()}catch(e){}
   renderSoon();
   try{const u=new URL(location.href);if(u.searchParams.get('new')==='1'){u.searchParams.delete('new');history.replaceState(null,'',u.pathname+u.search+u.hash);
     setTimeout(()=>{if(S.structure&&S.structure.accounts.length&&!document.querySelector('.scrim'))txSheet()},400)}}catch(e){}
@@ -858,8 +869,8 @@ function catSheet(id){
   <label class="fld" id="g-dl"><span id="g-dt">Entro il</span><input type="date" id="g-d" value="${esc(g.date||'')}"></label></div>
   <label class="fld" id="g-rl"><span>Si ripete</span><select id="g-r">${Object.entries(REPS).map(([v,l])=>`<option value="${v}"${(g.rep||'')===v?' selected':''}>${l}</option>`).join('')}</select></label>
   <p class="muted small" id="g-help" style="margin-top:0"></p>
-  <div id="g-lkw" hidden><label class="fld" style="flex-direction:row;display:flex;align-items:center;gap:10px;margin:2px 0 8px"><input type="checkbox" id="g-lk"${lk?' checked':''} style="width:20px;height:20px"><span style="flex:1;font-weight:600">Registra anche il movimento alla scadenza</span></label>
-  <div id="g-lkf" style="border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:0 0 10px"><label class="fld"><span>Conto</span><select id="g-la">${acctOptions(lk?lk.accountId:'',true)}</select></label>
+  <div id="g-lkw" hidden><label class="fld" style="flex-direction:row;display:flex;align-items:center;gap:10px;margin:2px 0 8px"><input type="checkbox" id="g-lk"${lk||!g.nolink?' checked':''} style="width:20px;height:20px"><span style="flex:1;font-weight:600">Registra anche il movimento alla scadenza</span></label>
+  <div id="g-lkf" style="border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:0 0 10px"><label class="fld"><span>Conto</span><select id="g-la">${acctOptions(lk?lk.accountId:defAcct(),true)}</select></label>
   <label class="fld"><span>Beneficiario</span><input id="g-lp" value="${esc(lk?lk.payee:c.name)}" autocomplete="off"></label>
   <p class="muted small" style="margin:0">Alla scadenza compare «Da registrare» con Conferma/Salta, con l’importo e la ripetizione dell’obiettivo (l’importo si può correggere prima di confermare).</p></div></div>
   <div class="sect-t">Impostazioni</div>
@@ -886,6 +897,7 @@ function catSheet(id){
       if(gt.value){const a=calcMoney(s.querySelector('#g-a').value);if(isNaN(a)||a<=0){toast('Importo obiettivo non valido');return}
         c.goal={type:gt.value,amount:a};if(gt.value==='entro'){const d=s.querySelector('#g-d').value;if(!d){toast('Scegli la data');return}c.goal.date=d;if(rs.value)c.goal.rep=rs.value}}
       else delete c.goal;
+      if(c.goal&&c.goal.type==='entro'&&c.goal.rep){if(lkc.checked)delete c.goal.nolink;else c.goal.nolink=true}
       syncLink(c,!lkw.hidden&&lkc.checked,s.querySelector('#g-la').value,s.querySelector('#g-lp').value.trim()||c.name);
       saveStructure();close();
     };
