@@ -334,6 +334,22 @@ function ensureLinks(){
   }
   return ch;
 }
+function recSummary(){
+  const L=S.structure.recurring||[],n=L.length,lk=L.filter(r=>r.linked).length,off=L.filter(r=>r.off).length;
+  if(!n)return `<p class="small muted" style="margin:0 0 10px">Nessun movimento ricorrente.</p>`;
+  const nx=L.filter(r=>!r.off).map(r=>recNext(r)).sort()[0];
+  return `<p class="small muted" style="margin:0 0 10px">${n} movimenti ricorrenti${lk?` (${lk} da obiettivo)`:''}${off?`, ${off} in pausa`:''}.${nx?` Prossimo: ${esc(D.label(nx,{day:'numeric',month:'short'}))}.`:''}</p>`;
+}
+function viewRecs(){
+  return `<div class="top" style="position:relative"><button class="ib" id="rb-back" aria-label="Indietro" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card)">‹</button><h1>Movimenti ricorrenti</h1></div><div class="wrap">
+  <div class="card">${recList()}<div class="row-btns"><button class="btn" id="r-add">+ Nuovo ricorrente</button></div></div>
+  <p class="small muted" style="margin:4px 2px">Quelli con 🎯 nascono da un obiettivo ricorrente: si modificano dalla scheda della categoria.</p></div>`;
+}
+function bindRecs(){
+  $('#rb-back').onclick=()=>{S.view='set';window.scrollTo(0,0);render()};
+  $('#r-add').onclick=()=>{if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}recSheet()};
+  document.querySelectorAll('[data-re]').forEach(e=>e.onclick=()=>{const r=(S.structure.recurring||[]).find(x=>x.id===e.dataset.re);if(r&&r.linked){if(cat(r.linked))catSheet(r.linked);else toast('Sottocategoria non trovata');return}recSheet(r)});
+}
 function recAmtSheet(r){
   sheet(`<h2><span>${esc(r.payee||'Movimento')} · ${esc(D.label(recNext(r),{day:'numeric',month:'short'}))}</span><button class="ib" data-close aria-label="Chiudi">×</button></h2>
   <label class="fld"><span>Importo</span><input id="ra" class="big num calc" inputmode="decimal" value="${plain(Math.abs(r.amount))}"></label>
@@ -717,9 +733,9 @@ function render(force){
   $('#tabs').hidden=S.view==='cats';
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
   $('#fab').hidden=!(S.view==='budget'||S.view==='tx'||S.view==='acc');
-  const v={budget:viewBudget,tx:viewTx,acc:viewAcc,rep:viewRep,set:viewSet,cats:viewCats}[S.view]||viewBudget;
+  const v={budget:viewBudget,tx:viewTx,acc:viewAcc,rep:viewRep,set:viewSet,cats:viewCats,recs:viewRecs}[S.view]||viewBudget;
   app.innerHTML=banner+'<div id="view">'+v()+'</div>';
-  ({budget:bindBudget,tx:bindTx,acc:bindAcc,rep:bindRep,set:bindSet,cats:bindCats}[S.view]||(()=>{}))();
+  ({budget:bindBudget,tx:bindTx,acc:bindAcc,rep:bindRep,set:bindSet,cats:bindCats,recs:bindRecs}[S.view]||(()=>{}))();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred)renderSoon()},0));
 document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{S.showHid=false;S.view=b.dataset.v;lsSet('bud.view',S.view);window.scrollTo(0,0);render()});
@@ -1223,7 +1239,7 @@ function viewSet(){
   <label class="fld"><span>Durata del periodo</span><select id="s-per"><option value="week"${st.period==='week'?' selected':''}>Settimanale</option><option value="biweek"${st.period==='biweek'?' selected':''}>Bisettimanale</option><option value="month"${st.period==='month'?' selected':''}>Mensile</option></select></label>
   <label class="fld" id="s-ancl"${st.period==='month'?' hidden':''}><span>Un periodo inizia il</span><input type="date" id="s-anc" value="${esc(st.anchor)}"></label>
   <p class="muted small" style="margin:0">Se cambi durata, le assegnazioni già fatte restano e vengono sommate nel periodo che le contiene.</p></div>
-  <div class="sect-t">Movimenti ricorrenti</div><div class="card">${recList()}<div class="row-btns"><button class="btn" id="r-add">+ Nuovo ricorrente</button></div></div>
+  <div class="sect-t">Movimenti ricorrenti</div><div class="card">${recSummary()}<div class="row-btns"><button class="btn pri" id="recs-open" style="flex:1">Gestisci movimenti ricorrenti ›</button></div></div>
   <div class="sect-t">Categorie</div><div class="card"><p class="small muted" style="margin:0 0 10px">${S.structure.groups.length} categorie, ${S.structure.categories.length} sottocategorie. Riordina, rinomina, nascondi o elimina.</p><div class="row-btns"><button class="btn pri" id="cats-open" style="flex:1">Modifica categorie ›</button></div></div>
   <div class="sect-t">Account</div><div class="card"><p class="small muted" style="margin:0 0 8px">Accesso come <b>${esc(Store.email)}</b></p><div class="row-btns"><button class="btn" id="d-out">Esci</button></div></div>
   <div class="sect-t">Dati</div><div class="card">
@@ -1269,8 +1285,7 @@ function moveIn(arr,i,d){const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]
 function bindSet(){
   const st=S.structure;
   $('#d-out').onclick=()=>Store.signOut();
-  $('#r-add').onclick=()=>{if(!S.structure.accounts.length){toast('Prima aggiungi un conto');return}recSheet()};
-  document.querySelectorAll('[data-re]').forEach(e=>e.onclick=()=>{const r=(S.structure.recurring||[]).find(x=>x.id===e.dataset.re);if(r&&r.linked){if(cat(r.linked))catSheet(r.linked);else toast('Sottocategoria non trovata');return}recSheet(r)});
+  $('#recs-open').onclick=()=>{S.view='recs';window.scrollTo(0,0);render()};
   $('#hidbtn').onclick=()=>{
     if(!st||!S.structure.categories.some(isHid)){toast('Nessuna categoria nascosta');return}
     S.showHid=true;S.view='budget';lsSet('bud.view','budget');render();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50);
