@@ -99,6 +99,7 @@ html,body{font-family:'Manrope',system-ui,sans-serif!important;-webkit-font-smoo
 .btn.dng{color:var(--neg);border-color:var(--neg)}
 .btn.sm{padding:5px 10px;font-size:13px}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap}
+.savebar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;max-width:860px;margin:0 auto}
 .sheet>.row-btns:last-child{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));background:var(--card);margin:10px -16px calc(-20px - env(safe-area-inset-bottom));padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);z-index:2}
 .empty{text-align:center;color:var(--ink2);padding:30px 10px}
 </style>
@@ -646,7 +647,7 @@ function setAssigned(catId,k,value){
   const v=value-others; if(v) doc.a[catId]=v; else delete doc.a[catId];
   Store.saveAsg(doc);
 }
-function saveStructure(){Store.saveStructure();renderSoon()}
+function saveStructure(){Store.saveStructure();if(S.catSnap){S.catSnap=catSnap();S.catDirty=false}renderSoon()}
 /* target consigliati: medie apr–nov 2026 dall'export YNAB (cifre a settimana, scalate sul periodo scelto) */
 function recGoals(period){
   const per={week:52,biweek:26,month:12}[period]||52,sc=w=>Math.round(w*100*52/per);
@@ -685,12 +686,12 @@ function render(force){
   const app=$('#app');
   const banner=Store.banner();
   if(!S.structure){app.innerHTML=banner+'<div id="view">'+viewWelcome()+'</div>';$('#tabs').hidden=true;$('#fab').hidden=true;bindWelcome();return}
-  $('#tabs').hidden=false;
+  $('#tabs').hidden=S.view==='cats';
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
   $('#fab').hidden=!(S.view==='budget'||S.view==='tx'||S.view==='acc');
-  const v={budget:viewBudget,tx:viewTx,acc:viewAcc,rep:viewRep,set:viewSet}[S.view]||viewBudget;
+  const v={budget:viewBudget,tx:viewTx,acc:viewAcc,rep:viewRep,set:viewSet,cats:viewCats}[S.view]||viewBudget;
   app.innerHTML=banner+'<div id="view">'+v()+'</div>';
-  ({budget:bindBudget,tx:bindTx,acc:bindAcc,rep:bindRep,set:bindSet}[S.view]||(()=>{}))();
+  ({budget:bindBudget,tx:bindTx,acc:bindAcc,rep:bindRep,set:bindSet,cats:bindCats}[S.view]||(()=>{}))();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred)renderSoon()},0));
 document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{S.showHid=false;S.view=b.dataset.v;lsSet('bud.view',S.view);window.scrollTo(0,0);render()});
@@ -1188,8 +1189,7 @@ function viewSet(){
   <label class="fld" id="s-ancl"${st.period==='month'?' hidden':''}><span>Un periodo inizia il</span><input type="date" id="s-anc" value="${esc(st.anchor)}"></label>
   <p class="muted small" style="margin:0">Se cambi durata, le assegnazioni già fatte restano e vengono sommate nel periodo che le contiene.</p></div>
   <div class="sect-t">Movimenti ricorrenti</div><div class="card">${recList()}<div class="row-btns"><button class="btn" id="r-add">+ Nuovo ricorrente</button></div></div>
-  <div class="sect-t">Categorie e sottocategorie</div><div id="mgr">${mgrHtml()}</div>
-  <div class="row-btns" style="margin-bottom:8px"><button class="btn" id="g-add">+ Nuova categoria</button></div>
+  <div class="sect-t">Categorie</div><div class="card"><p class="small muted" style="margin:0 0 10px">${S.structure.groups.length} categorie, ${S.structure.categories.length} sottocategorie. Riordina, rinomina, nascondi o elimina.</p><div class="row-btns"><button class="btn pri" id="cats-open" style="flex:1">Modifica categorie ›</button></div></div>
   <div class="sect-t">Account</div><div class="card"><p class="small muted" style="margin:0 0 8px">Accesso come <b>${esc(Store.email)}</b></p><div class="row-btns"><button class="btn" id="d-out">Esci</button></div></div>
   <div class="sect-t">Dati</div><div class="card">
   <p class="small muted" style="margin-top:0">I dati sono nel tuo database Supabase, si sincronizzano tra i dispositivi e restano disponibili offline. ${S.tx.size} movimenti.</p>
@@ -1244,22 +1244,42 @@ function bindSet(){
   $('#s-dens').onchange=e=>{document.documentElement.dataset.dens=e.target.value;lsSet('bud.dens',e.target.value)};
   $('#s-per').onchange=e=>{const v=e.target.value;e.target.value=st.settings.period;e.target.blur();switchPeriod(v)};
   $('#s-anc').onchange=e=>{if(e.target.value){st.settings.anchor=e.target.value;S.period=null;e.target.blur();saveStructure()}};
-  const on=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=()=>fn(b));
-  on('[data-gu]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gu),-1);saveStructure()});
-  on('[data-gd]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gd),1);saveStructure()});
-  on('[data-gh]',b=>toggleHide(grp(b.dataset.gh),true));
-  on('[data-ch]',b=>toggleHide(cat(b.dataset.ch),false));
-  on('[data-gr]',b=>{const g=grp(b.dataset.gr);nameSheet('Rinomina categoria',g.name,v=>{g.name=v;saveStructure()})});
-  on('[data-gx]',b=>{const id=b.dataset.gx;if(st.categories.some(c=>c.groupId===id)){toast('Sposta o elimina prima le sottocategorie');return}
-    confirmSheet('Eliminare la categoria “'+grp(id).name+'”?','Elimina',()=>{st.groups=st.groups.filter(g=>g.id!==id);saveStructure()})});
-  const swapCat=(id,d)=>{const c=cat(id),sib=st.categories.filter(x=>x.groupId===c.groupId),i=sib.indexOf(c),o=sib[i+d];if(!o)return;
-    const a=st.categories.indexOf(c),bb=st.categories.indexOf(o);[st.categories[a],st.categories[bb]]=[st.categories[bb],st.categories[a]];saveStructure()};
-  on('[data-cu]',b=>swapCat(b.dataset.cu,-1));on('[data-cd]',b=>swapCat(b.dataset.cd,1));
-  on('[data-ce]',b=>catSheet(b.dataset.ce));
-  on('[data-ca]',b=>nameSheet('Nuova sottocategoria','',v=>{st.categories.push({id:uid(),groupId:b.dataset.ca,name:v});saveStructure()}));
-  $('#g-add').onclick=()=>nameSheet('Nuova categoria','',v=>{st.groups.push({id:uid(),name:v});saveStructure()});
+  $('#cats-open').onclick=openCats;
   $('#d-bk').onclick=doBackup;$('#d-exp').onclick=exportSheet;$('#d-imp').onclick=importSheet;
   $('#d-wipe').onclick=()=>confirmSheet('Cancellare budget, conti e movimenti? Non si può annullare: esporta prima un backup.','Cancella tutto',wipeAll);
+}
+/* ---------- pagina Modifica categorie (bozza + Salva) ---------- */
+function catSnap(){const st=S.structure;return clone({groups:st.groups,categories:st.categories})}
+function openCats(){S.catSnap=catSnap();S.catDirty=false;S.view='cats';window.scrollTo(0,0);render()}
+function closeCats(){S.catSnap=null;S.catDirty=false;S.view='set';window.scrollTo(0,0);render()}
+function cancelCats(){const sn=S.catSnap;if(sn){S.structure.groups=sn.groups;S.structure.categories=sn.categories}closeCats()}
+function leaveCats(){if(S.catDirty)confirmSheet('Scartare le modifiche alle categorie?','Scarta',cancelCats);else closeCats()}
+function touch(){S.catDirty=true;render()}
+function hideToggle(o){o.hidden=!o.hidden;if(!o.hidden)delete o.hidden;touch()}
+function viewCats(){
+  return `<div class="top" style="position:relative"><button class="ib" id="cb-back" aria-label="Indietro" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card)">‹</button><h1>Modifica categorie</h1></div><div class="wrap">
+  <p class="small muted" style="margin:4px 2px 8px">Le modifiche si applicano solo quando premi Salva.</p>${mgrHtml()}
+  <div class="row-btns" style="margin:8px 0 96px"><button class="btn" id="g-add" style="flex:1">+ Nuova categoria</button></div></div>
+  <div class="savebar"><button class="btn" id="cb-cancel" style="flex:1">Annulla</button><button class="btn pri" id="cb-save" style="flex:2">Salva</button></div>`;
+}
+function bindCats(){
+  const st=S.structure;
+  const on=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=()=>fn(b));
+  on('[data-gu]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gu),-1);touch()});
+  on('[data-gd]',b=>{moveIn(st.groups,st.groups.findIndex(g=>g.id===b.dataset.gd),1);touch()});
+  on('[data-gh]',b=>hideToggle(grp(b.dataset.gh)));
+  on('[data-ch]',b=>hideToggle(cat(b.dataset.ch)));
+  on('[data-gr]',b=>{const g=grp(b.dataset.gr);nameSheet('Rinomina categoria',g.name,v=>{g.name=v;touch()})});
+  on('[data-gx]',b=>{const id=b.dataset.gx;if(st.categories.some(c=>c.groupId===id)){toast('Sposta o elimina prima le sottocategorie');return}
+    confirmSheet('Eliminare la categoria “'+grp(id).name+'”?','Elimina',()=>{st.groups=st.groups.filter(g=>g.id!==id);touch()})});
+  const swapCat=(id,d)=>{const c=cat(id),sib=st.categories.filter(x=>x.groupId===c.groupId),i=sib.indexOf(c),o=sib[i+d];if(!o)return;
+    const a=st.categories.indexOf(c),bb=st.categories.indexOf(o);[st.categories[a],st.categories[bb]]=[st.categories[bb],st.categories[a]];touch()};
+  on('[data-cu]',b=>swapCat(b.dataset.cu,-1));on('[data-cd]',b=>swapCat(b.dataset.cd,1));
+  on('[data-ce]',b=>catSheet(b.dataset.ce));
+  on('[data-ca]',b=>nameSheet('Nuova sottocategoria','',v=>{st.categories.push({id:uid(),groupId:b.dataset.ca,name:v});touch()}));
+  $('#g-add').onclick=()=>nameSheet('Nuova categoria','',v=>{st.groups.push({id:uid(),name:v});touch()});
+  $('#cb-back').onclick=leaveCats;$('#cb-cancel').onclick=leaveCats;
+  $('#cb-save').onclick=()=>{S.catSnap=null;S.catDirty=false;S.view='set';window.scrollTo(0,0);saveStructure();toast('Categorie salvate')};
 }
 function exportData(){return {app:'budget-buste',version:1,exportedAt:new Date().toISOString(),structure:S.structure,transactions:[...S.tx.values()],assignments:[...S.asg.values()]}}
 function backupStatus(){
